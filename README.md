@@ -14,7 +14,7 @@ ComposableShell is an experimental C# / UWP prototype that recreates the Windows
 
 ## Status
 
-Work in progress. The project builds for `Debug | x86`, but has no automated tests, and some runtime behavior depends on the Windows version and granted capabilities. Some quick actions are UI-only (for example Focus Assist), and real live tiles, search, and several other features are not implemented. See [PROGRESS.md](PROGRESS.md) for the detailed development log (mostly Chinese).
+Work in progress. The project builds for `Debug | x86`, but has no automated tests, and some runtime behavior depends on the Windows version and granted capabilities. Some quick actions are UI-only (for example Focus Assist), and real live tiles, search, and several other features are not implemented. 
 
 ## Requirements
 
@@ -38,11 +38,6 @@ Command-line builds compile only; deploying and launching are done from Visual S
 
 - `ComposableShell/` — the UWP app (XAML and C#): `MainPage.xaml(.cs)` plus partial classes for tiles, notifications, and Control Center.
 - `ComposableShell/Controls/` — tile, reveal-surface, and context-menu controls.
-- `Template/` — extracted visual-layer reference copy; not compiled.
-- `others/` — reverse-engineering notes, layout references, prototypes, and build logs; not compiled.
-- `backup/` — rollback snapshots; not compiled.
-- `PROGRESS.md` — detailed development journal and reverse-engineering notes (mostly Chinese).
-- `fix_review.diff` — latest source changes relative to the pre-fix backup.
 
 ## Notes
 
