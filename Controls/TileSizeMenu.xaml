@@ -1,0 +1,128 @@
+<UserControl
+    x:Class="ComposableShell.Controls.TileSizeMenu"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="221"
+    d:DesignWidth="240"
+    Width="240">
+
+    <!--
+        磁贴右键菜单 —— 实机截图逐像素量完后等比缩到 240 宽（系数 0.2326，所有尺寸同乘）：
+
+          菜单整宽     1032 → 240
+          行高          128 → 30
+          大写字高(S)    34 → 8   （Segoe UI 大写字高≈0.70×字号 ⇒ 字号 11）
+          图标框高       64 → 15
+          勾选中心      105 → 24
+          图标左        164 → 38
+          文字左        278 → 65
+          分隔线左右     50 → 12 ，上下 48 → 12
+          上下内边距     29 → 7
+
+        底 #2B2B2B、悬停 #404040、外框 1px #767676、分隔线 1px #808080。
+        菜单本身不参与 Reveal 高光，只有行悬停变亮这一种反馈。
+    -->
+    <Border Background="#FF2B2B2B"
+            BorderBrush="#FF767676"
+            BorderThickness="1"
+            Width="240">
+        <StackPanel Margin="0,7,0,7">
+
+            <!-- Small -->
+            <Grid x:Name="RowSmall" Height="30" Tag="Small"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgSmall" Background="Transparent" />
+                <TextBlock x:Name="CheckSmall" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="12" Foreground="White" Visibility="Collapsed"
+                           Margin="18,0,0,0" Width="12" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <Grid Width="15" Height="15" Margin="38,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border BorderBrush="White" BorderThickness="1" />
+                    <Rectangle Fill="White" Width="5" Height="5" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="1,0,0,1" />
+                </Grid>
+                <TextBlock Text="Small" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Medium -->
+            <Grid x:Name="RowMedium" Height="30" Tag="Medium"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgMedium" Background="Transparent" />
+                <TextBlock x:Name="CheckMedium" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="12" Foreground="White" Visibility="Collapsed"
+                           Margin="18,0,0,0" Width="12" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <Grid Width="15" Height="15" Margin="38,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border BorderBrush="White" BorderThickness="1" />
+                    <Rectangle Fill="White" Width="8" Height="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="1,0,0,1" />
+                </Grid>
+                <TextBlock Text="Medium" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Wide -->
+            <Grid x:Name="RowWide" Height="30" Tag="Wide"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgWide" Background="Transparent" />
+                <TextBlock x:Name="CheckWide" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="12" Foreground="White" Visibility="Collapsed"
+                           Margin="18,0,0,0" Width="12" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <Grid Width="15" Height="15" Margin="38,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Border BorderBrush="White" BorderThickness="1" />
+                    <Rectangle Fill="White" Width="13" Height="6" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                </Grid>
+                <TextBlock Text="Wide" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Large -->
+            <Grid x:Name="RowLarge" Height="30" Tag="Large"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgLarge" Background="Transparent" />
+                <TextBlock x:Name="CheckLarge" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="12" Foreground="White" Visibility="Collapsed"
+                           Margin="18,0,0,0" Width="12" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <Grid Width="15" Height="15" Margin="38,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Rectangle Fill="White" />
+                </Grid>
+                <TextBlock Text="Large" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+
+            <Rectangle Height="1" Fill="#FF808080" Margin="12,12,12,12" />
+
+            <!-- Unpin from Start -->
+            <Grid Height="30" Tag="Unpin"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgUnpin" Background="Transparent" />
+                <TextBlock Text="&#xE77A;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="White"
+                           Margin="38,0,0,0" Width="15" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <TextBlock Text="Unpin from Start" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+
+            <!-- Uninstall -->
+            <Grid Height="30" Tag="Uninstall"
+                  PointerEntered="Row_PointerEntered" PointerExited="Row_PointerExited"
+                  PointerPressed="Row_PointerPressed" PointerReleased="Row_PointerReleased"
+                  Tapped="Row_Tapped">
+                <Border x:Name="BgUninstall" Background="Transparent" />
+                <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="White"
+                           Margin="38,0,0,0" Width="15" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                <TextBlock Text="Uninstall" FontSize="11" Foreground="White"
+                           Margin="65,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

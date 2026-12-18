@@ -1,0 +1,132 @@
+<UserControl
+    x:Class="ComposableShell.Controls.StartTile"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="192"
+    d:DesignWidth="192">
+
+    <!--
+        开始菜单磁贴（仅视觉）—— Win10 / Andromeda 的 Reveal 效果。
+
+        两种状态，各自用不同的一层边框：
+        A. 鼠标压在磁贴内（悬停）
+           · 四条硬边窄条（Rectangle）整条亮起，亮度按“鼠标到该边线的垂直距离”分配
+             —— 朝向鼠标的边亮、背面的边几乎不亮。
+           · 本体：以鼠标为圆心的圆形柔光。
+        B. 鼠标在磁贴外靠近（没压上去）
+           · 本体完全不亮。
+           · 四条“径向条带”只在鼠标附近一小段亮，沿边迅速变暗；范围很短
+             （约 0.3×长边 就完全熄灭，相当于隔壁那块小磁贴的距离）。
+    -->
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid x:Name="ClipHost" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <CompositeTransform x:Name="PressTransform" />
+            </Grid.RenderTransform>
+
+            <Border x:Name="TileBackground" CornerRadius="0" Background="#FF0078D4" />
+
+            <!-- 应用 Logo（正式磁贴用图片图标；设了 LogoSource 就替代下面的字形图标）
+                 按磁贴尺寸缩放铺满整个磁贴 -->
+            <Image x:Name="LogoImage"
+                   Stretch="Uniform"
+                   Visibility="Collapsed"
+                   IsHitTestVisible="False"
+                   HorizontalAlignment="Stretch"
+                   VerticalAlignment="Stretch" />
+
+            <Canvas x:Name="GlowLayer" IsHitTestVisible="False">
+                <Image x:Name="Glow"
+                       Stretch="Fill"
+                       Opacity="0"
+                       Width="1"
+                       Height="1"
+                       Source="ms-appx:///Assets/GlowBody.png" />
+            </Canvas>
+
+            <Grid x:Name="BorderLayer" IsHitTestVisible="False">
+                <!-- A. 悬停：整条硬边 -->
+                <Rectangle x:Name="BorderTop"    HorizontalAlignment="Stretch" VerticalAlignment="Top"    Height="2" Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderBottom" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="2" Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderLeft"   HorizontalAlignment="Left"    VerticalAlignment="Stretch" Width="2"  Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderRight"  HorizontalAlignment="Right"   VerticalAlignment="Stretch" Width="2"  Fill="White" Opacity="0" />
+
+                <!-- B. 靠近未压上：鼠标附近一小段 -->
+                <Canvas x:Name="EdgeTop" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="2">
+                    <Image x:Name="EdgeTopImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeBottom" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="2">
+                    <Image x:Name="EdgeBottomImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeLeft" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="2">
+                    <Image x:Name="EdgeLeftImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeRight" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="2">
+                    <Image x:Name="EdgeRightImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+            </Grid>
+
+            <TextBlock x:Name="Icon"
+                       Text="&#xE7FC;"
+                       FontFamily="Segoe MDL2 Assets"
+                       Foreground="White"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False" />
+
+            <!-- 动态磁贴：正文行（活磁贴内容，可运行时更新） -->
+            <TextBlock x:Name="LiveText"
+                       Text=""
+                       Foreground="White"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       MaxLines="3"
+                       TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Top"
+                       Margin="10,8,10,0"
+                       Opacity="0.92"
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False" />
+
+            <TextBlock x:Name="Label"
+                       Text="应用"
+                       Foreground="White"
+                       FontSize="12"
+                       MaxLines="1"
+                       TextTrimming="CharacterEllipsis"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Bottom"
+                       Margin="10,0,10,5"
+                       IsHitTestVisible="False" />
+
+            <!-- 动态磁贴：右下角角标（数字 / 字形） -->
+            <TextBlock x:Name="BadgeNumText"
+                       Text=""
+                       FontFamily="Segoe UI"
+                       FontWeight="SemiBold"
+                       Foreground="White"
+                       FontSize="14"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Bottom"
+                       Margin="0,0,9,7"
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False" />
+
+            <TextBlock x:Name="BadgeGlyphText"
+                       Text=""
+                       FontFamily="Segoe MDL2 Assets"
+                       Foreground="White"
+                       FontSize="15"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Bottom"
+                       Margin="0,0,9,7"
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False" />
+        </Grid>
+    </Grid>
+</UserControl>

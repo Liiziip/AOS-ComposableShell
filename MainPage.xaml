@@ -1,0 +1,1441 @@
+<Page
+    x:Class="ComposableShell.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ComposableShell"
+    xmlns:controls="using:ComposableShell.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Loaded="Page_Loaded">
+
+    <!--
+        结构：
+          PageRoot
+          ├─ MainContent   主内容（桌面/其他 UI，暂时空着）
+          ├─ PaneLayer     开始菜单层（Collapsed，点开始按钮唤出）
+          │   ├─ PaneScrim 遮罩，点它关闭
+          │   └─ PaneRoot  pane 本体（亚克力背景），内含 ScrollViewer + TileCanvas
+          ├─ StartBtn      开始按钮（在 pane 之上，再点一次收起）
+          └─ MenuLayer     磁贴右键尺寸菜单（最上层）
+
+        pane 宽度 316 = 2 × 12 内边距 + 3 个 medium 列 × 96 + 2 个间距 × 2，
+        宽高都和磁贴网格对齐，右侧才不会留半列空白。
+    -->
+    <Page.Resources>
+        <!-- 通用「Reveal 按钮」样式：透明底 + 悬浮白 13% + 按下白 20% -->
+        <Style x:Key="RevealButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="TemplateRoot" Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="1" Duration="0" />
+                                            <DoubleAnimation Storyboard.TargetName="PressLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0" />
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0" />
+                                            <DoubleAnimation Storyboard.TargetName="PressLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="1" Duration="0" />
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0" />
+                                            <DoubleAnimation Storyboard.TargetName="PressLayer"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="0" />
+                                        </Storyboard>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+
+                            <!-- 悬浮：白 13%；按下：白 20% -->
+                            <Grid x:Name="HoverLayer" Background="#22FFFFFF" Opacity="0" />
+                            <Grid x:Name="PressLayer" Background="#33FFFFFF" Opacity="0" />
+                            <ContentPresenter x:Name="ContentHostPresenter"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ===== 控制中心（Action Center / Control Center）用到的样式 =====
+             瓦片按钮：底色/描边由瓦片自己给（开=强调蓝、关=白 14%、启动器=透明+2 DIP 描边），
+             悬停/按下叠一层白，和 Win10 快速操作瓦片的观感一致。 -->
+        <Style x:Key="CcTileButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="CcTileRoot"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcTileHover.Opacity" Value="0.10" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcTileHover.Opacity" Value="0" />
+                                            <Setter Target="CcTilePress.Opacity" Value="0.18" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled" />
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="CcTileHover" Background="#FFFFFFFF" Opacity="0" />
+                            <Border x:Name="CcTilePress" Background="#FFFFFFFF" Opacity="0" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 控制中心 SplitButtons 右侧的文字按钮（透明底，悬停白 8%） -->
+        <Style x:Key="CcTextButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,11,4,12" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="CcTextRoot" Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcTextHover.Opacity" Value="0.08" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcTextHover.Opacity" Value="0.14" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled" />
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="CcTextHover" Background="#FFFFFFFF" Opacity="0" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Wi-Fi 列表展开区里的动作按钮（Connect / Next / Cancel / Disconnect）：
+             实机是白 20% 底（叠在选中蓝块上 = (59,117,162)）、直角、白字 15 DIP、高 32；
+             禁用时文字白 40%（实机 ss1 里密码框为空时的 Next = #66FFFFFF） -->
+        <Style x:Key="CcWifiActionButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="CcActRoot" Background="{TemplateBinding Background}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcActHover.Opacity" Value="0.10" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcActHover.Opacity" Value="0" />
+                                            <Setter Target="CcActPress.Opacity" Value="0.14" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Disabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcActContent.Foreground" Value="#66FFFFFF" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="CcActHover" Background="#FFFFFFFF" Opacity="0" />
+                            <Border x:Name="CcActPress" Background="#FF000000" Opacity="0" />
+                            <ContentPresenter x:Name="CcActContent"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 控制中心滑块：轨道 3 DIP 高，填充和旋钮位置由代码按值算（见 ControlCenterPane.cs） -->
+        <Style x:Key="CcTrackStyle" TargetType="Border">
+            <Setter Property="Height" Value="3" />
+            <Setter Property="CornerRadius" Value="1.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 专注助手选项的单选圈（照 Andromeda 参考图 1440x2560、4.0 px/DIP 量）：
+             外径 20 DIP、描边 2 DIP、未选中描边 (209,211,213)；
+             选中 = 强调蓝 #0078D7 描边 + 中心直径 9 DIP 实心点 (208,211,214)。 -->
+        <Style x:Key="CcFocusRadioStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CheckStates">
+                                    <VisualState x:Name="Checked">
+                                        <VisualState.Setters>
+                                            <Setter Target="CcFocusRing.Stroke" Value="#FF0078D7" />
+                                            <Setter Target="CcFocusDot.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="Unchecked" />
+                                    <VisualState x:Name="Indeterminate" />
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Ellipse x:Name="CcFocusRing"
+                                     Width="18"
+                                     Height="18"
+                                     Stroke="#FFD1D3D5"
+                                     StrokeThickness="2"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" />
+                            <Ellipse x:Name="CcFocusDot"
+                                     Width="9"
+                                     Height="9"
+                                     Fill="#FFD0D3D6"
+                                     Visibility="Collapsed"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
+    <Grid x:Name="PageRoot">
+        <Grid.Background>
+            <ImageBrush ImageSource="/Assets/hill_landscape.jpg" Stretch="UniformToFill" />
+        </Grid.Background>
+
+        <!-- 主内容 -->
+        <Grid x:Name="MainContent" />
+
+        <!-- ================= 开始按钮（放在菜单层之前：pane 展开时会盖住它） ================= -->
+        <Button x:Name="StartBtn"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Height="40"
+                Width="40"
+                Margin="0"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="StartBtn_Click"
+                Holding="StartBtn_Holding">
+            <TextBlock Text="&#xE782;"
+                       FontFamily="ms-appx:///Assets/Fonts/StrgMDL2.ttf#Steering Wheel MDL2 Assets"
+                       Foreground="White"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       FontSize="15" />
+        </Button>
+
+        <Button x:Name="NotificationCenterBtn"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Height="40"
+                Width="40"
+
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="NotificationCenterBtn_Click">
+            <Grid Width="40" Height="40">
+                <Grid Width="24"
+                      Height="24"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="BtnBeaconPulseScale" />
+                    </Grid.RenderTransform>
+                    <Ellipse x:Name="BtnBeaconRipple"
+                             Width="24"
+                             Height="24"
+                             Stroke="#FF6FB7F0"
+                             StrokeThickness="1.2"
+                             Opacity="0"
+                             RenderTransformOrigin="0.5,0.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="BtnBeaconRippleScale" />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="BtnBeaconIdleScale" />
+                        </Grid.RenderTransform>
+                        <!-- 空闲：复刻实机 ACCortanaBeaconControl 的柔光白环（无未读通知）
+                             实机该环由 Cortana Persona 的 SwapChainPanel 渲染，无字形也无位图资源，
+                             这里用按实机径向剖面烘出的贴图还原厚度(≈3.1DIP)与外缘柔光 -->
+                        <Image x:Name="BtnBeaconRingIdle"
+                               Width="25"
+                               Height="25"
+                               Stretch="Fill"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Source="ms-appx:///Assets/beacon_ring_idle.png" />
+                        <!-- 有未读通知：蓝色环，淡入 -->
+                        <Image x:Name="BtnBeaconRingActive"
+                               Width="25"
+                               Height="25"
+                               Stretch="Fill"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Opacity="0"
+                               Source="ms-appx:///Assets/beacon_ring_active.png" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Button>
+
+        <!-- ================= 开始菜单层 ================= -->
+        <Grid x:Name="PaneLayer" Visibility="Collapsed">
+
+            <!-- 遮罩：必须有 Background 才吃得到点击 -->
+            <Grid x:Name="PaneScrim"
+                  Background="Transparent"
+                  PointerPressed="Scrim_PointerPressed" />
+
+            <!-- pane 本体：亚克力背景 -->
+            <Border x:Name="PaneRoot"
+                    Width="316"
+                    HorizontalAlignment="Left"
+                    BorderBrush="#1FFFFFFF"
+                    BorderThickness="0,0,1,0">
+                <Border.Background>
+                    <AcrylicBrush TintColor="#FF2B2B2B"
+                                  TintOpacity="0.75"
+                                  FallbackColor="#FF262626" />
+                </Border.Background>
+
+                <Border.RenderTransform>
+                    <!-- 收起状态整体左移出一个自身宽度 -->
+                    <TranslateTransform x:Name="PaneSlide" X="-316" />
+                </Border.RenderTransform>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition />
+                        <RowDefinition Height="40" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 内容层：一级磁贴页 / 二级应用列表。
+                         两页都放进同一个横向 ScrollViewer：手势、点击、滚动都由同一控件处理（不会互相遮挡）。
+                         磁贴页在右页，滑出时由 ScrollViewer（合成层）移动 → 平滑无抖动；
+                         二级列表在左页、内部自带竖向 ScrollViewer，可正常滚动和点选应用。 -->
+                    <ScrollViewer x:Name="PagerScroll" Grid.Row="0"
+                                  HorizontalScrollMode="Enabled"
+                                  VerticalScrollMode="Disabled"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  ZoomMode="Disabled"
+                                  IsTabStop="False"
+                                  IsScrollInertiaEnabled="False"
+                                  ViewChanged="PagerScroll_ViewChanged">
+                        <Grid x:Name="PagerContent" Width="632" HorizontalAlignment="Left"
+                              PointerWheelChanged="PagerContent_PointerWheelChanged">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="316" />
+                                <ColumnDefinition Width="316" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 左页：二级应用列表（随翻页滑入；内部竖向滚动） -->
+                            <Grid x:Name="AppsHost" Grid.Column="0" Opacity="0">
+                                <!-- 缩放宿主：进入/退出分组索引时只动这一层（AppsHost.Opacity 归翻页逻辑管） -->
+                                <Grid x:Name="AppsZoomHost" RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform>
+                                        <CompositeTransform x:Name="AppsZoom" />
+                                    </Grid.RenderTransform>
+                                    <ScrollViewer x:Name="AppsScroll"
+                                                  VerticalScrollMode="Enabled"
+                                                  VerticalScrollBarVisibility="Visible"
+                                                  HorizontalScrollMode="Disabled"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  IsVerticalScrollChainingEnabled="False"
+                                                  ZoomMode="Disabled"
+                                                  ViewChanged="AppsScroll_ViewChanged">
+                                        <StackPanel x:Name="AppsList" Width="316" Padding="0,6,0,12" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </Grid>
+
+                            <!-- 分组索引（JumpView）：盖在列表页上，随列表页一起翻页 -->
+                            <Grid x:Name="JumpViewHost" Grid.Column="0"
+                                  Visibility="Collapsed"
+                                  Background="Transparent"
+                                  RenderTransformOrigin="0.5,0.5"
+                                  PointerMoved="JumpViewHost_PointerMoved"
+                                  PointerExited="JumpViewHost_PointerExited">
+                                <Grid.RenderTransform>
+                                    <CompositeTransform x:Name="JumpZoom" />
+                                </Grid.RenderTransform>
+                                <!-- 索引格：正方形，格宽 = pane 宽/4，共 4 列 × 8 行。
+                                     外面套 Viewbox：pane 不够高时整体等比缩小（只缩不放），
+                                     保证 30 格始终完整落在 pane 内，而不是被裁掉底部几行。 -->
+                                <Viewbox x:Name="JumpBox"
+                                         Stretch="Uniform"
+                                         StretchDirection="DownOnly"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Grid x:Name="JumpGrid"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Top" />
+                                </Viewbox>
+                            </Grid>
+
+                            <!-- 一级磁贴页（ScrollViewer 把它从左往右滑出 pane） -->
+                            <Grid x:Name="TileHost" Grid.Column="1" Width="316" HorizontalAlignment="Left">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="TileSlide" X="0" />
+                                </Grid.RenderTransform>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <ScrollViewer x:Name="MenuScroll"
+                                                  Grid.Row="0"
+                                                  VerticalScrollMode="Enabled"
+                                                  VerticalScrollBarVisibility="Visible"
+                                                  HorizontalScrollMode="Disabled"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  IsVerticalScrollChainingEnabled="False"
+                                                  VerticalContentAlignment="Top"
+                                                  HorizontalContentAlignment="Left"
+                                                  ZoomMode="Disabled"
+                                                  ViewChanged="MenuScroll_ViewChanged">
+                                    <Canvas x:Name="TileCanvas" Width="316" Background="Transparent"
+                                                HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                </ScrollViewer>
+
+                                <!-- All apps 入口（属于磁贴页，会随磁贴页一起滑出） -->
+                                <controls:RevealSurface x:Name="AllAppsBtn"
+                                                            Grid.Row="1"
+                                                            Height="40"
+                                                            HorizontalAlignment="Center"
+                                                            Width="315"
+                                                            Tapped="AllApps_Click">
+                                    <controls:RevealSurface.InnerContent>
+                                        <Grid>
+                                            <TextBlock x:Name="AllAppsChevron"
+                                                           Text="&#xF0D3;"
+                                                           FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="12"
+                                                           Foreground="#FFD0D0D0"
+                                                           Margin="14,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            <TextBlock x:Name="AllAppsText"
+                                                           Text="All apps"
+                                                           FontSize="14"
+                                                           Foreground="#FFFFFFFF"
+                                                           Margin="38,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                        </Grid>
+                                    </controls:RevealSurface.InnerContent>
+                                </controls:RevealSurface>
+                            </Grid>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- 搜索行 + 语言/输入法切换（都是按钮，Click 目前为占位） -->
+                    <Grid Grid.Row="1" Height="40" Background="Transparent">
+                        <Button x:Name="SearchBtn"
+                                Height="44"
+                                Style="{StaticResource RevealButtonStyle}"
+                                Click="Search_Click" Width="270">
+                            <Grid>
+                                <TextBlock Text="&#xE721;"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="14"
+                                           Foreground="#FFC8C8C8"
+                                           Margin="14,0,0,0"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Search"
+                                           FontSize="14"
+                                           Foreground="#FFC8C8C8"
+                                           Margin="38,0,0,0"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+
+                        <Button x:Name="LangBtn"
+                                Width="44"
+                                Height="44"
+                                HorizontalAlignment="Right"
+                                Style="{StaticResource RevealButtonStyle}"
+                                Click="Lang_Click">
+                            <TextBlock Text="&#xE720;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Foreground="#FFC8C8C8"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ================= 右键尺寸菜单 ================= -->
+        <Grid x:Name="MenuLayer" Visibility="Collapsed">
+            <Grid x:Name="MenuBackdrop" Background="Transparent" PointerPressed="MenuBackdrop_PointerPressed" />
+            <Canvas x:Name="MenuHost">
+                <controls:TileSizeMenu x:Name="SizeMenu" Visibility="Collapsed" />
+                <controls:AppContextMenu x:Name="AppMenu" Visibility="Collapsed" />
+            </Canvas>
+        </Grid>
+
+        <!-- ================= 通知中心层（右侧滑入，宽度 300） ================= -->
+        <Grid x:Name="NotificationLayer" Visibility="Collapsed">
+
+            <!-- 遮罩：点空白处关闭 -->
+            <Grid x:Name="NotificationScrim"
+                  Background="Transparent"
+                  PointerPressed="NotificationScrim_PointerPressed" />
+
+            <!-- pane 本体：亚克力背景 + 左边线 -->
+            <Border x:Name="NotificationPane"
+                    Width="300"
+                    HorizontalAlignment="Right"
+                    BorderBrush="#1FFFFFFF"
+                    BorderThickness="1,0,0,0">
+                <Border.Background>
+                    <AcrylicBrush TintColor="#FF202020"
+                                  TintOpacity="0.4"
+                                  FallbackColor="#FF8A8A85" />
+                </Border.Background>
+                <Border.RenderTransform>
+                    <!-- 收起状态整体右移出一个自身宽度 -->
+                    <TranslateTransform x:Name="NotificationSlide" X="300" />
+                </Border.RenderTransform>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 小娜（Cortana）beacon：顶部正中。待机时呼吸，来通知时脉冲 + 扩散光环 -->
+                    <Grid Grid.Row="0"
+                          Width="50"
+                          Height="50"
+                          Margin="0,15,0,0"
+                          HorizontalAlignment="Center"
+                          RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="BeaconPulseScale" />
+                        </Grid.RenderTransform>
+                        <Ellipse x:Name="BeaconRipple"
+                                 Width="50"
+                                 Height="50"
+                                 Stroke="#FF6FB7F0"
+                                 StrokeThickness="1.6"
+                                 Opacity="0"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <ScaleTransform x:Name="BeaconRippleScale" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                        <Grid RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform x:Name="BeaconIdleScale" />
+                            </Grid.RenderTransform>
+                            <Ellipse Width="45.8" Height="45.8" Stroke="#FF6FB7F0" StrokeThickness="4" />
+                            <Ellipse Width="36.6" Height="36.6" Stroke="#FF80909D" StrokeThickness="4.9" />
+                        </Grid>
+                    </Grid>
+
+                    <!-- 通知列表：按应用分组（每组一个 logo+应用名 的标题行） -->
+                    <ScrollViewer x:Name="NotificationScroll"
+                                  Grid.Row="1"
+                                  Margin="0,20,0,0"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollMode="Enabled"
+                                  HorizontalScrollMode="Disabled">
+                        <StackPanel x:Name="NotificationItems" />
+                    </ScrollViewer>
+
+                    <!-- 空列表占位文字：实机是三句里随机挑一句（见 NotificationPane.cs 的 EmptyStateGreetings），
+                         打开面板时会换，这里的初值只是设计器里看的 -->
+                    <TextBlock x:Name="NotificationEmptyText"
+                               Grid.Row="1"
+                               Text="Nothing new, but I'll keep you posted"
+                               FontSize="15"
+                               Foreground="#FFB9B9B9"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Top"
+                               Margin="0,28,0,0"
+                               Visibility="Collapsed" />
+
+                    <!-- 底部：Clear all -->
+                    <Button x:Name="NotificationClearAllBtn"
+                            Grid.Row="2"
+                            HorizontalAlignment="Right"
+                            Margin="0,0,14,36"
+                            Padding="10,6"
+                            Style="{StaticResource RevealButtonStyle}"
+                            Click="NotificationClearAll_Click">
+                        <TextBlock Text="Clear all notifications"
+                                   FontSize="15"
+                                   Foreground="#FF6FB7F0" />
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ================= 控制中心层（Andromeda 的控制中心：窗口宽度 >380 时右侧半屏，≤380 时占满窗口，从顶部滑下） =================
+             版式来自实机截图（others\ac_re\cc_screenshot.webp，2.313 px/DIP）与反编译的
+             ControlCenterView.xaml(169) / QuickActionTemplates.xaml(051)：
+               · 面板 = 默认右半屏、全高；应用窗口宽度 ≤ 380 DIP 时占满整个窗口；内容列固定 380 DIP（117.xaml: ControlCenterMaxWidth=380）在面板内水平居中
+               · 垂直节奏（DIP，相对面板顶）：SplitButtons 68..132 → 亮度滑块 158..202 →
+                 Toggles 网格 222.4..526.4（瓦片 83x64，行距 80、列距 99）→ 音量滑块 555..599 → ⌄ 箭头 y≈622
+               · 开启瓦片 = #FF0078D7（强调蓝）+ 白图标；关闭瓦片 = #24FFFFFF；
+                 启动器瓦片 = 透明底 + 2 DIP #33FFFFFF 描边（052.xaml LauncherButtonStyle）
+               · 底部居中 E76F 抓手（171.xaml ControlCenterGripper）
+               · 图标：Segoe MDL2 Assets 字形（Wi-Fi E701 / 专注 E708 / 定位 E707 / 蓝牙 E702 / 蜂窝 E870 /
+                 热点 E704 / 飞行 E709 / VPN E705 / 设置 E713 / 相机 E722 / 连接 EBDE / 旋转锁定 E755 /
+                 太阳 E706 / 箭头 E70D / 副行小箭头 E974）；
+                 ScreenClipping（云+剪刀）和 MultiTasking（显示器+键盘+手机）MDL2 没有，是从截图抠出来的 PNG -->
+        <Grid x:Name="ControlCenterLayer" Visibility="Collapsed">
+            <Grid x:Name="ControlCenterScrim"
+                  Background="Transparent"
+                  PointerPressed="ControlCenterScrim_PointerPressed" />
+
+            <Border x:Name="ControlCenterPane"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Stretch"
+                    BorderBrush="#1FFFFFFF"
+                    BorderThickness="1,0,0,0">
+                <Border.Background>
+                    <AcrylicBrush TintColor="#FF202020"
+                                  TintOpacity="0.4"
+                                  FallbackColor="#FF8A8A85" />
+                </Border.Background>
+                <Border.RenderTransform>
+                    <!-- 收起状态整体上移出一个自身高度（从顶部滑下） -->
+                    <TranslateTransform x:Name="ControlCenterSlide" Y="0" />
+                </Border.RenderTransform>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="32" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Viewbox：面板比 380 窄、或窗口比内容矮时，把整列内容等比缩小，保证内容永远放得下 -->
+                    <Viewbox Stretch="Uniform"
+                                 StretchDirection="DownOnly"
+                                 Grid.Row="0"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Top">
+                        <StackPanel x:Name="ControlCenterContent"
+                                    Width="380"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Margin="0,68,0,0">
+
+                            <!-- ===== SplitButtons：Wi-Fi / 专注助手（每个 182 宽 = 83 瓦片 + 99 文字） ===== -->
+                            <Grid Height="64">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="182" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="182" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Wi-Fi -->
+                                <Grid Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="83" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="CcWifiTile"
+                                            Grid.Column="0"
+                                            Style="{StaticResource CcTileButtonStyle}"
+                                            Background="#FF0078D7"
+                                            Tag="1"
+                                            Click="CcWifiTile_Click"
+                                            AutomationProperties.Name="Wi-Fi">
+                                        <!-- 瓦片内容照 QuickToggleButton.xaml：图标 + On/Off 文字叠在同一格，
+                                             点击时由代码跑关键帧动画（图标隐去 → On/Off 出现 → 图标回来，共 2 秒） -->
+                                        <Grid>
+                                            <TextBlock x:Name="CcWifiIcon"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="24"
+                                                       Foreground="White"
+                                                       Text="&#xE701;"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CcWifiOnText"
+                                                       Text="On"
+                                                       FontSize="15"
+                                                       Foreground="White"
+                                                       Opacity="0"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CcWifiOffText"
+                                                       Text="Off"
+                                                       FontSize="15"
+                                                       Foreground="White"
+                                                       Opacity="0"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource CcTextButtonStyle}"
+                                            Click="CcWifiText_Click">
+                                        <StackPanel VerticalAlignment="Top">
+                                            <TextBlock Text="Wi-Fi"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="White"
+                                                       MaxLines="1" />
+                                            <StackPanel Orientation="Horizontal"
+                                                        Margin="0,2,0,0">
+                                                <TextBlock x:Name="CcWifiStatusText"
+                                                           Text="Available"
+                                                           FontSize="13"
+                                                           Foreground="#FFB9B9B9"
+                                                           VerticalAlignment="Center"
+                                                           MaxLines="1" />
+                                                <FontIcon Glyph="&#xE974;"
+                                                          FontFamily="Segoe MDL2 Assets"
+                                                          FontSize="12"
+                                                          Foreground="#FFB9B9B9"
+                                                          Margin="4,0,0,0"
+                                                          VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <!-- 专注助手 -->
+                                <Grid Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="83" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="CcFocusTile"
+                                            Grid.Column="0"
+                                            Style="{StaticResource CcTileButtonStyle}"
+                                            Background="#24FFFFFF"
+                                            Tag="0"
+                                            Click="CcToggleTile_Click"
+                                            AutomationProperties.Name="Focus assist">
+                                        <Grid>
+                                            <TextBlock x:Name="CcFocusIcon"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="24"
+                                                       Foreground="White"
+                                                       Text="&#xE708;"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CcFocusOnText"
+                                                       Text="On"
+                                                       FontSize="15"
+                                                       Foreground="White"
+                                                       Opacity="0"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CcFocusOffText"
+                                                       Text="Off"
+                                                       FontSize="15"
+                                                       Foreground="White"
+                                                       Opacity="0"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource CcTextButtonStyle}"
+                                            Click="CcFocusText_Click">
+                                        <StackPanel VerticalAlignment="Top">
+                                            <TextBlock Text="Focus assist"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="White"
+                                                       MaxLines="1" />
+                                            <StackPanel Orientation="Horizontal"
+                                                        Margin="0,2,0,0">
+                                                <TextBlock x:Name="CcFocusStatusText"
+                                                           Text="Off"
+                                                           FontSize="13"
+                                                           Foreground="#FFB9B9B9"
+                                                           VerticalAlignment="Center"
+                                                           MaxLines="1" />
+                                                <FontIcon Glyph="&#xE974;"
+                                                          FontFamily="Segoe MDL2 Assets"
+                                                          FontSize="12"
+                                                          Foreground="#FFB9B9B9"
+                                                          Margin="4,0,0,0"
+                                                          VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Grid>
+
+                            <!-- ===== 亮度滑块（太阳 E706 + 轨道，高 44） ===== -->
+                            <Grid Height="44" Margin="0,26,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="20"
+                                           Foreground="White"
+                                           Text="&#xE706;"
+                                           VerticalAlignment="Center"
+                                           Margin="16,0,16,0" />
+                                <Grid x:Name="CcBrightnessSlider"
+                                      Grid.Column="1"
+                                      Margin="0,0,16,0"
+                                      Height="44"
+                                      VerticalAlignment="Center"
+                                      Background="Transparent"
+                                      SizeChanged="CcSlider_SizeChanged"
+                                      PointerPressed="CcSlider_PointerPressed"
+                                      PointerMoved="CcSlider_PointerMoved"
+                                      PointerReleased="CcSlider_PointerReleased"
+                                      PointerCaptureLost="CcSlider_PointerCaptureLost">
+                                    <Border Style="{StaticResource CcTrackStyle}" Background="#66FFFFFF" />
+                                    <Border x:Name="CcBrightnessFill"
+                                            Style="{StaticResource CcTrackStyle}"
+                                            Background="#FF0078D7"
+                                            HorizontalAlignment="Left"
+                                            Width="0" />
+                                    <Border x:Name="CcBrightnessKnob"
+                                            Width="8"
+                                            Height="25"
+                                            CornerRadius="4"
+                                            Background="#FF0078D7"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Left">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="CcBrightnessKnobX" X="0" />
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+
+                            <!-- ===== Toggles 网格：3 列 × 4 行，瓦片 83x64，行距 16、列距 16；在 380 内容列内水平居中 ===== -->
+                            <Grid Margin="0,20,0,0" HorizontalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="83" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="83" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="83" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="64" />
+                                    <RowDefinition Height="16" />
+                                    <RowDefinition Height="64" />
+                                    <RowDefinition Height="16" />
+                                    <RowDefinition Height="64" />
+                                    <RowDefinition Height="16" />
+                                    <RowDefinition Height="64" />
+                                </Grid.RowDefinitions>
+
+                                <!-- 第 1 行：定位 / 蓝牙 / 蜂窝网络 -->
+                                <Button x:Name="CcLocationTile" Grid.Row="0" Grid.Column="0"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#FF0078D7" Tag="1" Click="CcToggleTile_Click"
+                                        AutomationProperties.Name="Location">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE707;" />
+                                </Button>
+                                <Button x:Name="CcBluetoothTile" Grid.Row="0" Grid.Column="2"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#FF0078D7" Tag="1" Click="CcBluetoothTile_Click"
+                                        AutomationProperties.Name="Bluetooth">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE702;" />
+                                </Button>
+                                <Button x:Name="CcCellularTile" Grid.Row="0" Grid.Column="4"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#24FFFFFF" Tag="0" Click="CcCellularTile_Click"
+                                        AutomationProperties.Name="Cellular">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE870;" />
+                                </Button>
+
+                                <!-- 第 2 行：移动热点 / 飞行模式 / VPN -->
+                                <Button x:Name="CcHotspotTile" Grid.Row="2" Grid.Column="0"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#24FFFFFF" Tag="0" Click="CcHotspotTile_Click"
+                                        AutomationProperties.Name="Mobile hotspot">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE704;" />
+                                </Button>
+                                <Button x:Name="CcAirplaneTile" Grid.Row="2" Grid.Column="2"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#FF0078D7" Tag="1" Click="CcToggleTile_Click"
+                                        AutomationProperties.Name="Airplane mode">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE709;" />
+                                </Button>
+                                <Button x:Name="CcVpnTile" Grid.Row="2" Grid.Column="4"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="Transparent" BorderBrush="#33FFFFFF" BorderThickness="2"
+                                        Click="CcLaunchTile_Click"
+                                        AutomationProperties.Name="VPN">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE705;" />
+                                </Button>
+
+                                <!-- 第 3 行：屏幕裁剪 / 多任务 / 所有设置 -->
+                                <Button x:Name="CcScreenClipTile" Grid.Row="4" Grid.Column="0"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="Transparent" BorderBrush="#33FFFFFF" BorderThickness="2"
+                                        Click="CcLaunchTile_Click"
+                                        AutomationProperties.Name="Screen clip">
+                                    <Image Source="/Assets/cc_icon_screenclip.png"
+                                           Width="25" Height="25"
+                                           Stretch="Uniform" />
+                                </Button>
+                                <Button x:Name="CcMultiTaskTile" Grid.Row="4" Grid.Column="2"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#FF0078D7" Tag="1" Click="CcToggleTile_Click"
+                                        AutomationProperties.Name="Multi-tasking">
+                                    <Image Source="/Assets/cc_icon_multitask.png"
+                                           Width="25" Height="25"
+                                           Stretch="Uniform" />
+                                </Button>
+                                <Button x:Name="CcSettingsTile" Grid.Row="4" Grid.Column="4"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="Transparent" BorderBrush="#33FFFFFF" BorderThickness="2"
+                                        Click="CcLaunchTile_Click"
+                                        AutomationProperties.Name="All settings">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE713;" />
+                                </Button>
+
+                                <!-- 第 4 行：相机 / 连接 / 旋转锁定 -->
+                                <Button x:Name="CcCameraTile" Grid.Row="6" Grid.Column="0"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="Transparent" BorderBrush="#33FFFFFF" BorderThickness="2"
+                                        Click="CcLaunchTile_Click"
+                                        AutomationProperties.Name="Camera">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE722;" />
+                                </Button>
+                                <Button x:Name="CcConnectTile" Grid.Row="6" Grid.Column="2"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="Transparent" BorderBrush="#33FFFFFF" BorderThickness="2"
+                                        Click="CcLaunchTile_Click"
+                                        AutomationProperties.Name="Connect">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xEBDE;" />
+                                </Button>
+                                <Button x:Name="CcRotationLockTile" Grid.Row="6" Grid.Column="4"
+                                        Style="{StaticResource CcTileButtonStyle}"
+                                        Background="#24FFFFFF" Tag="0" Click="CcToggleTile_Click"
+                                        AutomationProperties.Name="Rotation lock">
+                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" Text="&#xE755;" />
+                                </Button>
+                            </Grid>
+
+                            <!-- ===== 音量滑块（喇叭 E767 + 轨道，高 44；版式同亮度行） ===== -->
+                            <Grid Height="44" Margin="0,29,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CcVolumeIcon"
+                                           Grid.Column="0"
+                                           FontFamily="Segoe MDL2 Assets"
+                                           FontSize="20"
+                                           Foreground="White"
+                                           Text="&#xE767;"
+                                           VerticalAlignment="Center"
+                                           Margin="16,0,16,0"
+                                           Tapped="CcVolumeIcon_Tapped" />
+                                <Grid x:Name="CcVolumeSlider"
+                                      Grid.Column="1"
+                                      Margin="0,0,16,0"
+                                      Height="44"
+                                      VerticalAlignment="Center"
+                                      Background="Transparent"
+                                      SizeChanged="CcSlider_SizeChanged"
+                                      PointerPressed="CcSlider_PointerPressed"
+                                      PointerMoved="CcSlider_PointerMoved"
+                                      PointerReleased="CcSlider_PointerReleased"
+                                      PointerCaptureLost="CcSlider_PointerCaptureLost">
+                                    <Border Style="{StaticResource CcTrackStyle}" Background="#66FFFFFF" />
+                                    <Border x:Name="CcVolumeFill"
+                                            Style="{StaticResource CcTrackStyle}"
+                                            Background="#FF0078D7"
+                                            HorizontalAlignment="Left"
+                                            Width="0" />
+                                    <Border x:Name="CcVolumeKnob"
+                                            Width="8"
+                                            Height="25"
+                                            CornerRadius="4"
+                                            Background="#FF0078D7"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Left">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="CcVolumeKnobX" X="0" />
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+
+                            <!-- ===== 底部 Play on: ∨（∨ 就是原来那个居中的下箭头，点开是音频输出设备下拉） ===== -->
+                            <Grid Height="24" Margin="0,12,0,0">
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="Play on:"
+                                               FontSize="13"
+                                               Foreground="#B3FFFFFF"
+                                               VerticalAlignment="Center" />
+                                    <Button x:Name="CcPlayOnButton"
+                                            Style="{StaticResource CcTextButtonStyle}"
+                                            Padding="0"
+                                            Width="35"
+                                            Height="24"
+                                            Margin="4,0,0,0"
+                                            Click="CcPlayOn_Click"
+                                            AutomationProperties.Name="Play on"
+                                            HorizontalContentAlignment="Center"
+                                            VerticalContentAlignment="Center">
+                                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="12"
+                                                   Foreground="#B3FFFFFF"
+                                                   Text="&#xE70D;"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Center"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Height="40" />
+                        </StackPanel>
+                    </Viewbox>
+
+                    <!-- ===== Wi-Fi 列表页（082.xaml ControlCenterWiFiL2Page 的简化复刻）=====
+                         点 SplitButtons 的 Wi-Fi 文字区进入；左上角返回箭头回主页，
+                         右上角 UWP 自带 ToggleSwitch 控制 Wi-Fi 开/关（051.xaml 的
+                         HeaderToggleSwitchTemplate 就是普通 ToggleSwitch，Margin 0,3,-44,0
+                         把药丸对齐到右边缘）；列表项点一下选中（变蓝）并展开
+                         Connect automatically 复选框 + Connect 按钮。列表项由
+                         ControlCenterPane.cs 动态生成，放进 CcWifiListPanel。 -->
+                    <Grid x:Name="ControlCenterWifiPage"
+                          Grid.Row="0"
+                          Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- 头部：返回箭头（x≈26 DIP 处居中）+ 标题 "Wi-Fi" + 开关 -->
+                        <Grid Margin="2,20,42,0" Height="48">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="CcWifiBackButton"
+                                    Grid.Column="0"
+                                    Style="{StaticResource CcTextButtonStyle}"
+                                    Width="48"
+                                    Height="48"
+                                    Padding="0"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Click="CcWifiBack_Click"
+                                    AutomationProperties.Name="Back">
+                                <TextBlock FontFamily="Segoe MDL2 Assets"
+                                           FontSize="16"
+                                           Foreground="White"
+                                           Text="&#xE72B;"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Button>
+                            <TextBlock Grid.Column="1"
+                                       Text="Wi-Fi"
+                                       FontSize="20"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0,0,0" />
+                            <ToggleSwitch x:Name="CcWifiToggle"
+                                          Grid.Column="3"
+                                          RequestedTheme="Dark"
+                                          OnContent="On"
+                                          OffContent="Off"
+                                          Margin="0,3,-44,0"
+                                          VerticalAlignment="Center"
+                                          Toggled="CcWifiToggle_Toggled"
+                                          AutomationProperties.Name="Wi-Fi" />
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1"
+                                      VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Margin="0,16,0,0">
+                            <StackPanel x:Name="CcWifiListPanel"
+                                        HorizontalAlignment="Center"
+                                        Width="380"
+                                        Margin="0,0,0,24" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ===== 专注助手页（点 Focus assist 文字区进入；版式照 Andromeda Focus assist 页）=====
+                         参考图 1440x2560、4.0 px/DIP：返回箭头中心距左 ≈26 DIP、标题左边 54.75 DIP（字号 20 SemiBold）；
+                         三个选项圈左边 42 DIP（外径 20 DIP）、文字左边 82 DIP（圈 + 20 DIP 间距）、
+                         描述可用宽 ≈240 DIP（复现参考图换行）、标题 15 SemiBold 白、描述 15 #A1A8AD、
+                         选项间距 24 DIP。整块左对齐（用户要求始终与 pane 边缘保持参考图的间距）。 -->
+                    <Grid x:Name="ControlCenterFocusPage"
+                          Grid.Row="0"
+                          Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Margin="2,20,42,0"
+                              Height="48">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="CcFocusBackButton"
+                                    Grid.Column="0"
+                                    Style="{StaticResource CcTextButtonStyle}"
+                                    Width="48"
+                                    Height="48"
+                                    Padding="0"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    HorizontalAlignment="Left"
+                                    AutomationProperties.Name="Back"
+                                    Click="CcFocusBack_Click">
+                                <FontIcon FontFamily="Segoe MDL2 Assets"
+                                          Glyph="&#xE72B;"
+                                          FontSize="16"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Foreground="White" />
+                            </Button>
+                            <TextBlock Grid.Column="1"
+                                       Text="Focus assist"
+                                       FontSize="20"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0,0,0" />
+                        </Grid>
+
+                        <StackPanel Grid.Row="1"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    Margin="42,26,0,0">
+
+                            <!-- Off -->
+                            <Grid Background="Transparent"
+                                  Tag="0"
+                                  Tapped="CcFocusOption_Tapped"
+                                  Margin="0,0,0,24">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <RadioButton x:Name="CcFocusRadio0"
+                                             Grid.Column="0"
+                                             GroupName="CcFocus"
+                                             IsChecked="True"
+                                             IsHitTestVisible="False"
+                                             Style="{StaticResource CcFocusRadioStyle}" />
+                                <StackPanel Grid.Column="2"
+                                            VerticalAlignment="Top">
+                                    <TextBlock Text="Off"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="White"
+                                               MaxLines="1" />
+                                    <TextBlock Text="Get all notifications from your apps and contacts."
+                                               FontSize="15"
+                                               Foreground="#FFA1A8AD"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Priority only -->
+                            <Grid Background="Transparent"
+                                  Tag="1"
+                                  Tapped="CcFocusOption_Tapped"
+                                  Margin="0,0,0,24">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <RadioButton x:Name="CcFocusRadio1"
+                                             Grid.Column="0"
+                                             GroupName="CcFocus"
+                                             IsHitTestVisible="False"
+                                             Style="{StaticResource CcFocusRadioStyle}" />
+                                <StackPanel Grid.Column="2"
+                                            VerticalAlignment="Top">
+                                    <TextBlock Text="Priority only"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="White"
+                                               MaxLines="1" />
+                                    <TextBlock Text="See only selected notifications from the priority list. The rest will go straight to action center."
+                                               FontSize="15"
+                                               Foreground="#FFA1A8AD"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Alarms only -->
+                            <Grid Background="Transparent"
+                                  Tag="2"
+                                  Tapped="CcFocusOption_Tapped">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <RadioButton x:Name="CcFocusRadio2"
+                                             Grid.Column="0"
+                                             GroupName="CcFocus"
+                                             IsHitTestVisible="False"
+                                             Style="{StaticResource CcFocusRadioStyle}" />
+                                <StackPanel Grid.Column="2"
+                                            VerticalAlignment="Top">
+                                    <TextBlock Text="Alarms only"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="White"
+                                               MaxLines="1" />
+                                    <TextBlock Text="Hide all notifications, except for alarms."
+                                               FontSize="15"
+                                               Foreground="#FFA1A8AD"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 底部抓手：E76F（171.xaml 的 ControlCenterGripper，高 32、贴底居中）
+                         可以按住往上拖，把面板整体抬走；松手时过了半屏就收回去，否则弹回 -->
+                    <Grid x:Name="ControlCenterGripper"
+                          Grid.Row="1"
+                          Background="Transparent"
+                          PointerPressed="ControlCenterGripper_PointerPressed"
+                          PointerMoved="ControlCenterGripper_PointerMoved"
+                          PointerReleased="ControlCenterGripper_PointerReleased"
+                          PointerCaptureLost="ControlCenterGripper_PointerCaptureLost">
+                        <TextBlock FontFamily="Segoe MDL2 Assets"
+                                   FontSize="18"
+                                   Foreground="White"
+                                   Text="&#xE76F;"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ================= 卸载确认面板（最上层；内容见 Controls/UninstallConfirm.xaml） =================
+             右键应用/磁贴 → Uninstall 后弹出，摆在原右键菜单的位置（和 AppContextMenu 同宽 240）；
+             透明背板吃面板外的点击 = 取消。 -->
+        <Grid x:Name="ConfirmLayer" Visibility="Collapsed">
+            <Grid x:Name="ConfirmBackdrop"
+                  Background="Transparent"
+                  PointerPressed="ConfirmBackdrop_PointerPressed" />
+            <Canvas x:Name="ConfirmHost">
+                <controls:UninstallConfirm x:Name="ConfirmPanel" Visibility="Collapsed" />
+            </Canvas>
+        </Grid>
+
+        <!-- ================= 顶部右侧状态区（电池 + 时间，实机 Andromeda 是白色图标/文字压壁纸） =================
+             主页面只显示「电池 + 时间」；控制中心（Action Center）展开时，这一块变成详细信息：
+             第一排 SIM / 网络 / 电池 / 时间，第二排 电量百分比 + 日期（由 ControlCenterPane.cs 的 SetStatusDetailVisible 切换）。
+             图标是白的、阴影已经烘进贴图里；时间文字没法做真模糊，用两层半透明错位文字近似同样的柔光。
+             这一层要压在其他所有层上面，所以放在最后。 -->
+        <Grid x:Name="StatusLayer" Visibility="Collapsed">
+            <Grid HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Margin="0,5,18,0"
+                  Background="Transparent"
+                  Tapped="StatusBar_Tapped">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0"
+                            Orientation="Horizontal"
+                            Spacing="14">
+                    <!-- 图标组：控制中心展开时 sim / 网络 才出现（间距照实机：图标之间比 电池→时间 紧） -->
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="5"
+                                VerticalAlignment="Center">
+                        <!-- 专注助手 = Alarms only 时的月亮（关闭控制中心也显示；SIM/网络隐藏时它就是最左那个） -->
+                        <Image x:Name="StatusFocusMoonIcon"
+                               Width="20"
+                               Height="22"
+                               VerticalAlignment="Center"
+                               Stretch="Fill"
+                               Visibility="Collapsed" />
+                        <Image x:Name="StatusSimImage"
+                               Width="16"
+                               Height="16"
+                               VerticalAlignment="Center"
+                               Stretch="Uniform"
+                               Visibility="Collapsed" />
+                        <Image x:Name="StatusNetImage"
+                               Width="10"
+                               Height="10"
+                               VerticalAlignment="Center"
+                               Stretch="Fill"
+                               Visibility="Collapsed" />
+                        <!-- 51x31 DIP 是生成脚本定死的画布（电池本体 20 DIP，右/下留阴影边距） -->
+                        <Image x:Name="StatusBatteryImage"
+                               Width="25"
+                               Height="15"
+                               VerticalAlignment="Center"
+                               Stretch="Fill"
+                               Margin="0,0,-5,0" />
+                    </StackPanel>
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusTimeShadow2"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#33000000"
+                                   Margin="0,2.2,0,0" />
+                        <TextBlock x:Name="StatusTimeShadow1"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#59000000"
+                                   Margin="0,1.2,0,0" />
+                        <TextBlock x:Name="StatusTimeText"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="White" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- 控制中心展开时才显示：电量百分比 + 日期（右边缘与时间对齐，百分比落在电池下方） -->
+                <StackPanel x:Name="StatusDetailRow"
+                            Grid.Row="1"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            Spacing="5"
+                            Margin="0,5,0,0"
+                            Visibility="Collapsed">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusPercentShadow2"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#33000000"
+                                   Margin="0,2,0,0" />
+                        <TextBlock x:Name="StatusPercentShadow1"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#59000000"
+                                   Margin="0,1.1,0,0" />
+                        <TextBlock x:Name="StatusPercentText"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="White" />
+                    </Grid>
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusDateShadow2"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#33000000"
+                                   Margin="0,2,0,0" />
+                        <TextBlock x:Name="StatusDateShadow1"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="#59000000"
+                                   Margin="0,1.1,0,0" />
+                        <TextBlock x:Name="StatusDateText"
+                                   FontFamily="Segoe UI"
+                                   FontSize="13"
+                                   Foreground="White" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

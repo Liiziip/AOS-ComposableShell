@@ -1,0 +1,68 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:iot="http://schemas.microsoft.com/appx/manifest/iot/windows10"
+  IgnorableNamespaces="uap uap3 mp rescap iot">
+
+  <Identity
+    Name="82709acf-4443-45e6-97cf-a4c0df63e37f"
+    Publisher="CN=ZIP"
+    Version="1.0.5.0" />
+
+  <mp:PhoneIdentity PhoneProductId="82709acf-4443-45e6-97cf-a4c0df63e37f" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+  <Properties>
+    <DisplayName>ComposableShell</DisplayName>
+    <PublisherDisplayName>Helium</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.16266.0" MaxVersionTested="10.0.0.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="x-generate"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="ComposableShell.App">
+      <uap:VisualElements
+        DisplayName="ComposableShell"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        Description="ComposableShell"
+        BackgroundColor="transparent">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <!-- 枚举本机已安装的 UWP 应用（PackageManager.FindPackagesForUser）需要此受限能力 -->
+    <rescap:Capability Name="packageQuery" />
+    <!-- 颜色解析日志要落到用户“文档”库（KnownFolders.DocumentsLibrary / 路径直写） -->
+    <rescap:Capability Name="broadFileSystemAccess" />
+    <!-- 真正卸载应用（PackageManager.RemovePackageAsync）：AppContainer 里调用必须声明此受限能力 -->
+    <rescap:Capability Name="packageManagement" />
+    <!-- 读取系统通知（UserNotificationListener）：受限能力，必须在这里声明 -->
+    <uap3:Capability Name="userNotificationListener" />
+    <!-- 控制中心 Wi-Fi 瓦片要真正开关无线网卡（Windows.Devices.Radios.Radio） -->
+    <!-- BrightnessOverride.SaveForSystemAsync（把亮度提交到用户设置）要求 systemManagement 能力，
+         文档规定用 iot 命名空间声明，否则该方法会抛 access denied。 -->
+    <iot:Capability Name="systemManagement" />
+    <DeviceCapability Name="radios" />
+    <!-- 控制中心 Wi-Fi 列表页要枚举/连接周围网络（Windows.Devices.WiFi.WiFiAdapter），
+         和 Andromeda 的 ShellCommonExperienceHost 一样声明 wiFiControl（受限能力，侧载可用）。 -->
+    <DeviceCapability Name="wiFiControl" />
+  </Capabilities>
+</Package>

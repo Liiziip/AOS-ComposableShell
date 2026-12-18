@@ -1,0 +1,72 @@
+<UserControl
+    x:Class="ComposableShell.Controls.RevealSurface"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DesignHeight="64"
+    d:DesignWidth="316">
+
+    <!--
+        通用 Reveal 容器：把任意内容包进来，就得到和磁贴一致的鼠标反馈（由宿主用全局鼠标坐标驱动，
+        和 StartTile 同一套逻辑）：
+          A. 鼠标压在本控件内（悬停）：四条边整条亮起 + 以鼠标为圆心的圆形柔光；
+          B. 鼠标在控件外靠近（没压上）：本体不亮，只有靠近鼠标的一小段边亮。
+        内容通过 InnerContent 传入（在宿主 XAML 里写的子元素仍属于宿主 NameScope）。
+    -->
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid x:Name="ClipHost" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <CompositeTransform x:Name="PressTransform" />
+            </Grid.RenderTransform>
+
+            <!-- 平铺高亮层（整行浅色块，悬停淡入/淡出）。默认透明，由 HoverFillEnabled 控制。 -->
+            <Rectangle x:Name="HoverFill"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch"
+                       Fill="#29FFFFFF"
+                       RadiusX="2"
+                       RadiusY="2"
+                       Opacity="0"
+                       IsHitTestVisible="False" />
+
+            <Canvas x:Name="GlowLayer" IsHitTestVisible="False">
+                <Image x:Name="Glow"
+                       Stretch="Fill"
+                       Opacity="0"
+                       Width="1"
+                       Height="1"
+                       Source="ms-appx:///Assets/GlowBody.png" />
+            </Canvas>
+
+            <Grid x:Name="BorderLayer" IsHitTestVisible="False">
+                <!-- A. 悬停：整条硬边 -->
+                <Rectangle x:Name="BorderTop"    HorizontalAlignment="Stretch" VerticalAlignment="Top"    Height="2" Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderBottom" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="2" Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderLeft"   HorizontalAlignment="Left"    VerticalAlignment="Stretch" Width="2"  Fill="White" Opacity="0" />
+                <Rectangle x:Name="BorderRight"  HorizontalAlignment="Right"   VerticalAlignment="Stretch" Width="2"  Fill="White" Opacity="0" />
+
+                <!-- B. 靠近未压上：鼠标附近一小段 -->
+                <Canvas x:Name="EdgeTop" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="2">
+                    <Image x:Name="EdgeTopImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeBottom" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="2">
+                    <Image x:Name="EdgeBottomImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeLeft" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="2">
+                    <Image x:Name="EdgeLeftImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+                <Canvas x:Name="EdgeRight" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="2">
+                    <Image x:Name="EdgeRightImg" Stretch="Fill" Opacity="0" Width="1" Height="1" Source="ms-appx:///Assets/GlowBorder.png" />
+                </Canvas>
+            </Grid>
+
+            <ContentPresenter x:Name="Presenter"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch"
+                              VerticalContentAlignment="Stretch" />
+        </Grid>
+    </Grid>
+</UserControl>
