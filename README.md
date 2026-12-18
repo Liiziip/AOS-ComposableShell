@@ -48,4 +48,4 @@ Command-line builds compile only; deploying and launching are done from Visual S
 
 ## Notes
 
-This is a visual-fidelity experiment informed reverse engineering of Andromeda UI resources. It is not affiliated with or endorsed by Microsoft. 
+This is a visual-fidelity experiment informed by reverse engineering of Andromeda UI resources. It is not affiliated with or endorsed by Microsoft. 
