@@ -12,6 +12,13 @@ ComposableShell is an experimental C# / UWP prototype that recreates the Windows
 - **Windowed or fullscreen** — starts in a normal window; `Ctrl+Shift+F` toggles fullscreen.
 - **Persistence** — pins, groups, layout, icon cache, and recent-app state are stored per user.
 
+![Start](https://github.com/Liiziip/AOS-ComposableShell/blob/main/pic/2026_12_18_09_40_04_657.png)
+
+![NotificationCenter](https://github.com/Liiziip/AOS-ComposableShell/blob/main/pic/2026_12_18_09_48_47_125.png)
+
+![ActionCenter](https://github.com/Liiziip/AOS-ComposableShell/blob/main/pic/2026_12_18_09_49_00_637.png)
+
+
 ## Status
 
 Work in progress. The project builds for `Debug | x86`, but has no automated tests, and some runtime behavior depends on the Windows version and granted capabilities. Some quick actions are UI-only (for example Focus Assist), and real live tiles, search, and several other features are not implemented. 
